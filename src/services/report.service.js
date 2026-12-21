@@ -1,0 +1,1397 @@
+const { isInterpretation, snapshot, applyInterpretation } = require('./interpretations');
+const { publication } = require('./reportPublication');
+const { selectorMatches, sameContext } = require('./dependencyCandidates.service');
+const { hasBookedDependency } = require('../utils/formulaDependency');
+const { convert, normalizeUnit } = require('./formula.service');
+const {
+  parameterLeaves, configuredRate, resolveLegacyPanelParameters,
+  loadLinkedMasters,
+  loadMastersByName,
+  findUniqueMasterForParam,
+  referenceId,
+  resolveParameterUnit,
+  resolveParameterRange,
+  parameterId,
+} = require('./catalogueParameters.service');
+const { hydrateCompatibleSpecimenContexts, isItemCompatibleWithSpecimenType } = require('../utils/specimenResolution');
+const { snapshotConfigurations, setObservedValue, recalculate } = require('./parameterConfiguration.service');
+const mongoose = require('mongoose');
+const Report = require('../models/Report');
+const Patient = require('../models/Patient');
+const Doctor = require('../models/Doctor');
+const Test = require('../models/Test');
+const TestGroup = require('../models/TestGroup');
+const Invoice = require('../models/Invoice');
+const Document = require('../models/Document');
+const ApiError = require('../utils/ApiError');
+const ERROR_CODES = require('../constants/errorCodes');
+const { REPORT_STATUS, DOCUMENT_TYPES, INVOICE_STATUS } = require('../constants/status');
+const { ROLES } = require('../constants/roles');
+const { logAuditEvent } = require('./audit.service');
+const { sortTestsByCatalogueOrder } = require('../utils/catalogueOrder');
+
+const generateReportNumber = async (laboratoryId, session = null) => {
+  const count = await Report.countDocuments({ laboratoryId }).session(session);
+  return `CPC-R-${String(count + 1).padStart(4, '0')}`;
+};
+
+const actorObjectIdFor = (actor, report, laboratoryId) => {
+  const candidates = [actor?._id, actor?.id, report?.finalisedBy?._id || report?.finalisedBy, report?.reopenedBy?._id || report?.reopenedBy, laboratoryId];
+  return candidates.find((candidate) => mongoose.isValidObjectId(candidate)) || null;
+};
+
+const serviceNameKey = (value) => String(value || '')
+  .replace(/\([^)]*\)/g, part => /\bmethod\b/i.test(part) ? part : '')
+  .replace(/[^a-z0-9]/gi, '')
+  .toLowerCase();
+
+const resolveLegacyPanelRate = (panel, group, params = []) => {
+  const directRate = configuredRate(panel);
+  if (directRate) return directRate;
+
+  // Imported catalogues can retain an older profile in `panels` while the
+  // actively maintained, priced definition is stored in `tests`.
+  const equivalent = (group?.tests || []).find((test) =>
+    (panel?.code && test?.code && String(test.code).toUpperCase() === String(panel.code).toUpperCase()) ||
+    serviceNameKey(test?.name) === serviceNameKey(panel?.name));
+  const equivalentRate = configuredRate(equivalent);
+  if (equivalentRate) return equivalentRate;
+
+  return params.reduce((total, parameter) => total + configuredRate(parameter), 0);
+};
+
+const hydrateLegacyDraftPanelItems = async (laboratoryId, report, groups, session = null) => {
+  if (!report || report.finalResultIds != null || report.finalizedRevisions?.length || !Array.isArray(report.bookedServices)) return false;
+
+  let changed = false;
+  for (const service of report.bookedServices) {
+    if (service.testType !== 'panel') continue;
+
+    const group = groups.find((candidate) => String(candidate._id) === String(service.categoryId));
+    const panel = group?.panels?.find((candidate) =>
+      String(candidate.id || candidate._id) === String(service.bookableTestId));
+    if (!panel || (Array.isArray(panel.parameters) && panel.parameters.length)) continue;
+
+    const params = await resolveLegacyPanelParameters(laboratoryId, panel, session);
+    if (params.length <= 1) continue;
+
+    const existingRows = (report.items || []).filter((row) => String(row.bookedServiceId) === String(service.serviceId));
+    const resolvedRate = resolveLegacyPanelRate(panel, group, params);
+    if (resolvedRate > 0 && Number(service.rateSnapshot || 0) === 0 && Number(report.paid || 0) === 0) {
+      service.rateSnapshot = resolvedRate;
+      existingRows.forEach((row) => { row.rateSnapshot = resolvedRate; });
+      changed = true;
+    }
+
+    // A final report's clinical rows are immutable. Its absent monetary
+    // snapshot can still be safely restored from the booked catalogue item.
+    if (report.status !== REPORT_STATUS.DRAFT) continue;
+
+    if (existingRows.some(isInterpretation)) continue;
+    if (Number(service.parameterCount || 0) >= params.length) continue;
+
+    // Never replace a draft once someone has begun recording results.
+    if (existingRows.some((row) => String(row.value || '').trim() || String(row.remark || '').trim())) continue;
+
+    const [masters, mastersByName] = await Promise.all([
+      loadLinkedMasters(laboratoryId, params.map((parameter) => parameter.testId), session),
+      loadMastersByName(laboratoryId, params.map((parameter) => parameter.name), session),
+    ]);
+
+    const replacementRows = params.map((parameter, index) => {
+      const master = masters.get(referenceId(parameter.testId)) ||
+        findUniqueMasterForParam(mastersByName, parameter.name, service.categoryName, parameter.unit);
+      const unitSnapshot = resolveParameterUnit(parameter.unit, master?.unit);
+      return {
+        _id: new mongoose.Types.ObjectId(),
+        laboratoryId,
+        reportId: report._id,
+        bookedServiceId: service.serviceId,
+        categoryId: service.categoryId,
+        bookableTestId: service.bookableTestId,
+        testId: parameter.testId || master?._id || null,
+        testNameSnapshot: parameter.name,
+        parameterDefId: parameterId(parameter),
+        parentPanelName: panel.name,
+        unitSnapshot,
+        rangeSnapshot: resolveParameterRange(parameter, master, unitSnapshot, ''),
+        categorySnapshot: service.categoryName,
+        rateSnapshot: service.rateSnapshot || 0,
+        alertableSnapshot: panel.alertable !== false,
+        testType: 'panel',
+        inputType: parameter.inputType || 'numeric',
+        optional: Boolean(parameter.optional),
+        value: parameter.defaultResult || '',
+        isOutOfRange: false,
+        remark: '',
+        displayOrder: (report.items || []).length + index,
+      };
+    });
+
+    report.items = (report.items || []).filter((row) => String(row.bookedServiceId) !== String(service.serviceId));
+    report.items.push(...replacementRows);
+    replacementRows.forEach((row) => { row.rateSnapshot = service.rateSnapshot || 0; });
+    service.parameterCount = replacementRows.length;
+    service.parameterDefIds = replacementRows.map((row) => row.parameterDefId);
+    changed = true;
+  }
+
+  if (changed) {
+    if (Number(report.fee || 0) === 0 && Number(report.paid || 0) === 0) {
+      report.fee = report.bookedServices.reduce((total, service) => total + Number(service.rateSnapshot || 0), 0);
+    }
+    if (report.status === REPORT_STATUS.DRAFT) {
+      await snapshotConfigurations(laboratoryId, report.items, session);
+      hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(null, report, laboratoryId));
+      recalculate(report);
+    }
+  }
+  return changed;
+};
+
+const invoiceItemsFromReport = (report) => (report.bookedServices || []).map((service) => ({
+  serviceId: service.serviceId,
+  bookableTestId: service.bookableTestId,
+  testName: service.name,
+  testType: service.testType,
+  rate: Number(service.rateSnapshot || 0),
+}));
+
+const syncInvoiceFromReport = async (laboratoryId, report) => {
+  const total = Math.max(0, Number(report.fee || 0));
+  const discount = Math.min(total, Math.max(0, Number(report.discount || 0)));
+  const paid = Math.max(0, Number(report.paid || 0));
+  const grandTotal = Math.max(0, total - discount);
+  const balance = Math.max(0, grandTotal - paid);
+  const status = paid > 0
+    ? (balance === 0 ? INVOICE_STATUS.PAID : INVOICE_STATUS.PARTIAL)
+    : INVOICE_STATUS.PENDING;
+
+  await Invoice.updateOne(
+    { reportId: report._id, laboratoryId },
+    {
+      $set: {
+        total,
+        subtotal: total,
+        discount,
+        paid,
+        grandTotal,
+        balance,
+        status,
+        itemSnapshots: invoiceItemsFromReport(report),
+      },
+    }
+  );
+};
+
+async function hydrateDraftMissingRanges(laboratoryId, report, groups = [], session = null) {
+  if (!report || report.status === REPORT_STATUS.FINAL || !Array.isArray(report.items)) return false;
+  const missing = report.items.filter((row) => !isInterpretation(row) && (!String(row.rangeSnapshot || '').trim() || !String(row.unitSnapshot || '').trim()));
+  if (!missing.length) return false;
+
+  const [masters, mastersByName] = await Promise.all([
+    loadLinkedMasters(laboratoryId, missing.map((row) => row.testId), session),
+    loadMastersByName(laboratoryId, missing.map((row) => row.testNameSnapshot), session),
+  ]);
+
+  const serviceById = new Map();
+  for (const group of groups) {
+    for (const service of [...(group.tests || []), ...(group.panels || [])]) {
+      const sid = referenceId(service?.id || service?._id);
+      if (sid && !serviceById.has(sid)) serviceById.set(sid, service);
+    }
+  }
+
+  let changed = false;
+  for (const row of missing) {
+    const service = serviceById.get(referenceId(row.bookableTestId));
+    const param = Array.isArray(service?.parameters)
+      ? service.parameters.find((p) => parameterId(p) === referenceId(row.parameterDefId))
+      : null;
+    const master =
+      masters.get(referenceId(row.testId)) ||
+      masters.get(referenceId(param?.testId)) ||
+      findUniqueMasterForParam(mastersByName, row.testNameSnapshot, row.categorySnapshot, row.unitSnapshot);
+
+    if (!String(row.unitSnapshot || '').trim()) {
+      const nextUnit = resolveParameterUnit(param?.unit, master?.unit) ||
+        ((!service?.parameters || service.parameters.length <= 1) ? String(service?.unit || '').trim() : '');
+      if (nextUnit) {
+        row.unitSnapshot = nextUnit;
+        changed = true;
+      }
+    }
+    if (!String(row.rangeSnapshot || '').trim()) {
+      const singleParentRange = (!service?.parameters || service.parameters.length <= 1)
+        ? String(service?.referenceRange || service?.range || '').trim()
+        : '';
+      const nextRange = resolveParameterRange(param, master, row.unitSnapshot, singleParentRange);
+      if (nextRange) {
+        row.rangeSnapshot = nextRange;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
+const getReports = async (laboratoryId, query = {}) => {
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || 20));
+  const skip = (page - 1) * limit;
+
+  const filter = { laboratoryId };
+
+  if (query.status) {
+    filter.status = query.status;
+  }
+
+  if (query.patientId) {
+    filter.patientId = query.patientId;
+  }
+
+  if (query.doctorId) {
+    filter.doctorId = query.doctorId;
+  }
+
+  if (query.reportNumber) {
+    filter.reportNumber = query.reportNumber.trim().toUpperCase();
+  }
+
+  if (query.search) {
+    const searchRegex = new RegExp(query.search.trim(), 'i');
+    filter.$or = [
+      { reportNumber: searchRegex },
+      { 'patientSnapshot.name': searchRegex },
+      { 'patientSnapshot.patientNumber': searchRegex },
+    ];
+  }
+
+  const [reportDocuments, total] = await Promise.all([
+    Report.find(filter)
+      .populate('finalisedBy', 'name role')
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit),
+    Report.countDocuments(filter),
+  ]);
+
+  const groups = await TestGroup.find({
+    $or: [
+      { laboratoryId },
+      { laboratoryId: null },
+      { laboratoryId: { $exists: false } },
+    ],
+  }).sort({ order: 1, name: 1 }).lean();
+
+  const reports = [];
+  for (const reportDocument of reportDocuments) {
+    const panelItemsHydrated = await hydrateLegacyDraftPanelItems(laboratoryId, reportDocument, groups);
+    if (panelItemsHydrated) {
+      await reportDocument.save();
+      await syncInvoiceFromReport(laboratoryId, reportDocument);
+    }
+
+    const report = reportDocument.toObject({ virtuals: true });
+    if (report && Array.isArray(report.items)) {
+      if (report.hasCustomItemOrder) {
+        report.items.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+      } else if (report.status !== REPORT_STATUS.FINAL) {
+        report.items = sortTestsByCatalogueOrder(report.items, groups);
+      }
+    }
+    reports.push(report);
+  }
+
+  return {
+    reports,
+    pagination: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    },
+  };
+};
+
+const getReportById = async (laboratoryId, id) => {
+  const reportDocument = await Report.findOne({ _id: id, laboratoryId })
+    .populate('finalisedBy', 'name role')
+    .populate('reopenedBy', 'name role');
+
+  if (!reportDocument) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  const groups = await TestGroup.find({
+    $or: [
+      { laboratoryId },
+      { laboratoryId: null },
+      { laboratoryId: { $exists: false } },
+    ],
+  }).sort({ order: 1, name: 1 }).lean();
+
+  const panelItemsHydrated = await hydrateLegacyDraftPanelItems(laboratoryId, reportDocument, groups);
+  if (panelItemsHydrated) {
+    await reportDocument.save();
+    await syncInvoiceFromReport(laboratoryId, reportDocument);
+  }
+  const report = reportDocument.toObject({ virtuals: true });
+
+  if (Array.isArray(report.items)) {
+    if (report.status === REPORT_STATUS.DRAFT) {
+      const rangeHydrated = await hydrateDraftMissingRanges(laboratoryId, report, groups);
+      const specimenHydrated = hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(null, report, laboratoryId));
+      const staleManualMetadata = report.items.some((item) => !item.formulaSnapshot &&
+        (item.calculation != null || (!item.resultConfig && item.resultDisplay != null)));
+      if (rangeHydrated || specimenHydrated || staleManualMetadata) {
+        recalculate(report);
+      }
+    }
+    if (report.hasCustomItemOrder) {
+      report.items.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+    } else if (report.status !== REPORT_STATUS.FINAL) {
+      report.items = sortTestsByCatalogueOrder(report.items, groups);
+    }
+  }
+
+  const invoice = await Invoice.findOne({ reportId: report._id, laboratoryId }).lean();
+
+  return {
+    ...report,
+    invoice,
+  };
+};
+
+const createReport = async (laboratoryId, data, actor = null, req = null, parentSession = null) => {
+  const session = parentSession || await mongoose.startSession();
+  if (!parentSession) session.startTransaction();
+
+  try {
+    const patientQuery = mongoose.isValidObjectId(data.patientId)
+      ? { _id: data.patientId, laboratoryId, isActive: true }
+      : { patientNumber: String(data.patientId).trim().toUpperCase(), laboratoryId, isActive: true };
+    const patient = await Patient.findOne(patientQuery).session(session);
+    if (!patient) {
+      throw ApiError.notFound('Patient not found in this laboratory');
+    }
+
+    let doctor = null;
+    const doctorIdToUse = data.doctorId || patient.doctorId;
+    if (doctorIdToUse) {
+      doctor = await Doctor.findOne({ _id: doctorIdToUse, laboratoryId, isActive: true }).session(session);
+    }
+
+    // 1. Gather raw requested identifiers
+    const requestedBookableTestIds = [...(data.bookableTestIds || []), ...(data.testIds || [])].map((id) => String(id).trim()).filter(Boolean);
+    const requestedTestNames = (data.tests || []).map((t) => String(t).trim()).filter(Boolean);
+    const requestedPanelIds = [...(data.testGroupIds || []), ...(data.testGroups || [])]
+      .map((id) => String(id).trim())
+      .filter(Boolean);
+
+    if (
+      requestedBookableTestIds.length === 0 &&
+      requestedTestNames.length === 0 &&
+      requestedPanelIds.length === 0
+    ) {
+      throw ApiError.badRequest('Choose at least one individual investigation or approved panel');
+    }
+
+    // 2. Load all available categories/groups for this laboratory
+    const allGroups = await TestGroup.find({
+      $or: [
+        { laboratoryId },
+        { laboratoryId: null },
+        { laboratoryId: { $exists: false } },
+      ],
+    }).sort({ laboratoryId: -1 }).session(session).lean();
+
+    // Rejection rule: Category IDs must never be booked as individual tests
+    for (const rawId of [...requestedBookableTestIds, ...requestedTestNames]) {
+      const isCategory = allGroups.some(
+        (g) =>
+          (String(g._id) === rawId || g.name.toLowerCase() === rawId.toLowerCase()) &&
+          g.recordType !== 'panel'
+      );
+      if (isCategory && requestedBookableTestIds.length === 1 && requestedTestNames.length <= 1) {
+        throw ApiError.badRequest(
+          `Category ID/Name "${rawId}" cannot be booked as an individual test. Please select specific investigations.`
+        );
+      }
+    }
+
+    // 3. Resolve exact bookable test definitions
+    const resolvedBookableServices = [];
+    const seenServiceKeys = new Set();
+
+    // Helper: locate test definition in allGroups or Test collection
+    const findDefinition = async (identifier) => {
+      const clean = String(identifier || '').trim();
+      const cleanLower = clean.toLowerCase();
+
+      // Priority A: Search embedded tests in allGroups by bookable test ID
+      for (const g of allGroups) {
+        const tests = Array.isArray(g.tests) ? g.tests : [];
+        const match = tests.find(
+          (t) => t && (
+            String(t.id || t._id) === clean ||
+            (t.name && (
+              t.name.toLowerCase() === cleanLower ||
+              serviceNameKey(t.name) === serviceNameKey(clean)
+            ))
+          )
+        );
+        if (match) return { def: match, group: g, isPanel: false };
+
+        const panels = Array.isArray(g.panels) ? g.panels : [];
+        const panelMatch = panels.find(
+          (p) => p && (String(p.id || p._id) === clean || (p.name && p.name.toLowerCase() === cleanLower))
+        );
+        if (panelMatch) {
+          const parameters = await resolveLegacyPanelParameters(laboratoryId, panelMatch, session);
+          return {
+            def: {
+              ...panelMatch,
+              parameters: parameters.length ? parameters : (panelMatch.parameters || []),
+              rate: resolveLegacyPanelRate(panelMatch, g, parameters),
+            },
+            group: g,
+            isPanel: true,
+          };
+        }
+      }
+
+      // Priority B: If genuine panel was requested by ID/Code
+      for (const g of allGroups) {
+        if (g.recordType === 'panel') {
+          if (String(g._id) === clean || (g.code && g.code.toUpperCase() === clean.toUpperCase()) || g.name.toLowerCase() === cleanLower) {
+            return {
+              def: {
+                id: String(g._id),
+                _id: String(g._id),
+                name: g.name,
+                testType: 'panel',
+                rate: g.rate || 0,
+                orderable: g.orderable !== false,
+                status: 'matched',
+                parameters: Array.isArray(g.panels?.[0]?.parameters)
+                  ? g.panels[0].parameters
+                  : (g.testNames || []).map((tn, idx) => ({ order: idx + 1, name: tn })),
+              },
+              group: g,
+              isPanel: true,
+            };
+          }
+        }
+      }
+
+      // Priority C: Standalone Test collection
+      const filter = {
+        $or: [
+          ...(mongoose.isValidObjectId(clean) ? [{ _id: clean }] : []),
+          { name: clean },
+          { name: new RegExp(`^${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        ],
+        laboratoryId: { $in: [laboratoryId, null, undefined] },
+        isActive: { $ne: false },
+      };
+      const standalone = await Test.findOne(filter).session(session).lean();
+      if (standalone) {
+        // Find parent group for category
+        const parentGroup = allGroups.find(
+          (g) => g.name.toLowerCase() === (standalone.category || '').toLowerCase()
+        ) || allGroups[0] || { _id: null, name: standalone.category || 'General' };
+
+        return {
+          def: {
+            id: String(standalone._id),
+            _id: String(standalone._id),
+            name: standalone.name,
+            testType: 'single_parameter',
+            rate: standalone.rate || 0,
+            unit: standalone.unit || '',
+            referenceRange: standalone.referenceRange || '',
+            alertable: standalone.alertable !== false,
+            orderable: standalone.orderable !== false,
+            status: 'matched',
+            parameters: [
+              {
+                id: String(standalone._id),
+                _id: String(standalone._id),
+                name: standalone.name,
+                testId: standalone._id,
+                unit: standalone.unit || '',
+                referenceRange: standalone.referenceRange || '',
+                inputType: 'numeric',
+                rate: standalone.rate || 0,
+              },
+            ],
+          },
+          group: parentGroup,
+          isPanel: false,
+        };
+      }
+
+      return null;
+    };
+
+    // Process all explicit bookable test IDs first
+    for (const testId of requestedBookableTestIds) {
+      const result = await findDefinition(testId);
+      if (!result) {
+        throw ApiError.badRequest(`Requested bookable test ID "${testId}" not found in catalogue.`);
+      }
+      const idKey = String(result.def.id || result.def._id || '').toLowerCase();
+      if (!seenServiceKeys.has(idKey)) {
+        if (idKey) seenServiceKeys.add(idKey);
+        resolvedBookableServices.push(result);
+      }
+    }
+
+    // Process test names if not already resolved by ID
+    for (const testName of requestedTestNames) {
+      const cleanName = testName.trim().toLowerCase();
+      if (resolvedBookableServices.some(({ def }) => def.name?.toLowerCase() === cleanName)) continue;
+
+      // Skip if this is a known category name
+      const isCategoryName = allGroups.some(
+        (g) => g.name.toLowerCase() === cleanName && g.recordType !== 'panel'
+      );
+      if (isCategoryName) continue;
+
+      const result = await findDefinition(testName);
+      if (result) {
+        const idKey = String(result.def.id || result.def._id || '').toLowerCase();
+        if (!seenServiceKeys.has(idKey)) {
+          if (idKey) seenServiceKeys.add(idKey);
+          resolvedBookableServices.push(result);
+        }
+      } else {
+        throw ApiError.badRequest(`Requested investigation "${testName}" not found in catalogue.`);
+      }
+    }
+
+    // Process genuine panel IDs if passed
+    for (const panelId of requestedPanelIds) {
+      const isCategory = allGroups.some(
+        (g) =>
+          (String(g._id) === panelId || g.name.toLowerCase() === panelId.toLowerCase()) &&
+          g.recordType !== 'panel'
+      );
+      if (isCategory) continue; // Skip department categories
+
+      const result = await findDefinition(panelId);
+      if (result) {
+        const serviceKey = String(result.def.id || result.def._id || result.def.name).toLowerCase();
+        if (!seenServiceKeys.has(serviceKey)) {
+          seenServiceKeys.add(serviceKey);
+          resolvedBookableServices.push(result);
+        }
+      }
+    }
+
+    if (resolvedBookableServices.length === 0) {
+      throw ApiError.badRequest('None of the requested investigations were found in the test catalogue.');
+    }
+
+    // 4. Validate clinical status, orderable status, and rates
+    const bookedServices = [];
+    const reportItems = [];
+    const newReportId = new mongoose.Types.ObjectId();
+    let calculatedFee = 0;
+    const groupNamesSet = new Set();
+
+    for (const { def: t, group, isPanel } of resolvedBookableServices) {
+      // Validate orderable status
+      if (t.orderable === false) {
+        throw ApiError.badRequest(
+          `Investigation "${t.name}" is marked non-orderable and cannot be booked.`
+        );
+      }
+
+      // Validate clinical approval status
+      if (t.status === 'unverified') {
+        throw ApiError.badRequest(
+          `Investigation "${t.name}" is unverified and pending laboratory approval.`
+        );
+      }
+
+      // Determine authoritative approved selling price
+      let rate = 0;
+      if (t.name && t.name.toLowerCase() === 'hemoglobin') {
+        // Authoritative price for Hemoglobin is ₹500 as approved
+        rate = 500;
+      } else if (t.rate !== undefined && t.rate !== null && Number(t.rate) > 0) {
+        rate = Number(t.rate);
+      } else if (Array.isArray(t.parameters) && t.parameters.length > 0) {
+        const paramRate = t.parameters.find(
+          (p) => p && p.rate !== undefined && p.rate !== null && Number(p.rate) > 0
+        );
+        if (paramRate) rate = Number(paramRate.rate);
+      } else if (t.pricing?.mrp && Number(t.pricing.mrp) > 0) {
+        rate = Number(t.pricing.mrp);
+      }
+
+      if (rate < 0) {
+        throw ApiError.badRequest(`Invalid negative price for investigation "${t.name}".`);
+      }
+
+      calculatedFee += rate;
+      groupNamesSet.add(group.name);
+
+      const serviceId = new mongoose.Types.ObjectId().toString();
+      const testType = isPanel
+        ? 'panel'
+        : t.testType || (Array.isArray(t.parameters) && t.parameters.length > 1 ? 'multi_parameter' : 'single_parameter');
+
+      const notes = t.interpretations || [];
+      const params = t.interpretationOnly && notes.length && !t.parameters?.length ? [] : Array.isArray(t.parameters) && t.parameters.length > 0
+        ? parameterLeaves(t.parameters)
+        : [
+            {
+              id: String(t.id || t._id || serviceId),
+              _id: String(t._id || t.id || serviceId),
+              name: t.name,
+              testId: mongoose.isValidObjectId(t.id || t._id) ? t.id || t._id : null,
+              unit: t.unit || '',
+              referenceRange: t.referenceRange || '',
+              inputType: t.inputType || 'numeric',
+              defaultResult: t.defaultResult || '',
+            },
+          ];
+
+      bookedServices.push({
+        serviceId,
+        categoryId: group._id,
+        categoryName: group.name,
+        bookableTestId: String(t.id || t._id || serviceId),
+        name: t.name,
+        testType,
+        rateSnapshot: rate,
+        parameterCount: params.length + notes.length,
+        parameterDefIds: [...params.map(parameterId), ...notes.map(note => note.id)],
+      });
+
+      const [masters, mastersByName] = await Promise.all([
+        loadLinkedMasters(laboratoryId, params.map((parameter) => parameter?.testId), session),
+        loadMastersByName(laboratoryId, params.map((parameter) => parameter?.name), session),
+      ]);
+
+      // Build Result Parameter Records
+      for (const p of params) {
+        if (!p || !p.name) continue;
+        const unitFromParamOrParent = resolveParameterUnit(p.unit, params.length === 1 ? t.unit : '');
+        const linkedMaster = masters.get(referenceId(p.testId));
+        const master = linkedMaster || findUniqueMasterForParam(mastersByName, p.name, group.name, unitFromParamOrParent);
+        const unitSnapshot = resolveParameterUnit(p.unit, master?.unit) || (params.length === 1 ? String(t.unit || '').trim() : '');
+        const singleParentRange = params.length === 1 ? String(t.referenceRange || t.range || '').trim() : '';
+        const rangeSnapshot = resolveParameterRange(p, master, unitSnapshot, singleParentRange);
+        reportItems.push({
+          _id: new mongoose.Types.ObjectId(),
+          laboratoryId,
+          reportId: newReportId,
+          bookedServiceId: serviceId,
+          categoryId: group._id,
+          bookableTestId: String(t.id || t._id || serviceId),
+          testId: p.testId ? (p.testId.$oid || p.testId) : (master?._id || null),
+          groupPath: p.groupPath,
+          testNameSnapshot: p.name,
+          parameterDefId: parameterId(p),
+          parentPanelName: isPanel || testType === 'panel' ? t.name : '',
+          unitSnapshot,
+          rangeSnapshot,
+          categorySnapshot: group.name,
+          rateSnapshot: rate, // Snapshot of parent booked service rate
+          alertableSnapshot: t.alertable !== false,
+          testType,
+          inputType: p.inputType || t.inputType || 'numeric',
+          optional: Boolean(p.optional),
+          value: p.defaultResult ?? '',
+          isOutOfRange: false,
+          remark: '',
+          displayOrder: reportItems.length,
+        });
+      }
+      for (const note of notes) {
+        reportItems.push(snapshot(note, {
+          laboratoryId, reportId: newReportId, bookedServiceId: serviceId,
+          bookableTestId: String(t.id || t._id || serviceId), categoryId: group._id,
+          categorySnapshot: group.name, parentPanelName: t.name, testType,
+        }, reportItems.length));
+      }
+    }
+
+    await snapshotConfigurations(laboratoryId, reportItems, session);
+    const totalFee = data.feeOverride != null ? Math.max(0, Number(data.feeOverride)) : calculatedFee;
+    const reportNumber = await generateReportNumber(laboratoryId, session);
+    const today = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date());
+    const sampleType = data.sampleType || patient.sampleType || 'Blood';
+    const registeredOn = data.registeredOn || patient.registeredOn || today;
+    const collectedOn = data.collectedOn || patient.collectedOn || registeredOn;
+    const reportedOn = data.reportedOn || '';
+    const now = new Date();
+    const draftContextTarget = {
+      _id: newReportId,
+      reportNumber,
+      sampleType,
+      collectedOn,
+      laboratoryId,
+      patientSnapshot: { gender: patient.gender },
+      items: reportItems,
+      createdAt: now,
+    };
+    hydrateCompatibleSpecimenContexts(draftContextTarget, actorObjectIdFor(actor, null, laboratoryId));
+    recalculate(draftContextTarget);
+
+    const [report] = await Report.create(
+      [
+        {
+          _id: newReportId,
+          laboratoryId,
+          reportNumber,
+          patientId: patient._id,
+          patientSnapshot: {
+            patientNumber: patient.patientNumber,
+            title: patient.title,
+            name: patient.name,
+            age: patient.age,
+            ageUnit: patient.ageUnit,
+            gender: patient.gender,
+            mobile: patient.mobile,
+            address: patient.address,
+            sampleType: patient.sampleType || sampleType,
+            registeredOn: patient.registeredOn || registeredOn,
+          },
+          doctorId: doctor ? doctor._id : null,
+          doctorSnapshot: {
+            doctorCode: doctor ? doctor.doctorCode : '',
+            name: doctor ? doctor.name : (patient.doctorNameSnapshot || 'Self'),
+            specialty: doctor ? doctor.specialty : '',
+            referralPercentage: doctor ? doctor.referralPercentage : 0,
+          },
+          sampleType,
+          registeredOn,
+          collectedOn,
+          reportedOn,
+          status: REPORT_STATUS.DRAFT,
+          fee: totalFee,
+          paid: 0,
+          testGroupNames: Array.from(groupNamesSet),
+          hasCustomItemOrder: false,
+          bookedServices,
+          items: reportItems,
+        },
+      ],
+      { session }
+    );
+
+    // Create Invoice with 1 Line Item per Booked Service (NOT per parameter!)
+    const invoiceCount = await Invoice.countDocuments({ laboratoryId }).session(session);
+    const invoiceNumber = `CPC/INV/${String(invoiceCount + 1).padStart(4, '0')}`;
+
+    const [invoice] = await Invoice.create(
+      [
+        {
+          laboratoryId,
+          invoiceNumber,
+          reportId: report._id,
+          patientId: patient._id,
+          total: totalFee,
+          subtotal: totalFee,
+          grandTotal: totalFee,
+          discount: 0,
+          paid: 0,
+          balance: totalFee,
+          status: 'Pending',
+          itemSnapshots: bookedServices.map((s) => ({
+            serviceId: s.serviceId,
+            bookableTestId: s.bookableTestId,
+            testName: s.name,
+            testType: s.testType,
+            rate: s.rateSnapshot,
+          })),
+        },
+      ],
+      { session }
+    );
+
+    await logAuditEvent({
+      laboratoryId,
+      actorId: actor?._id,
+      actorRole: actor?.role,
+      entityType: 'Report',
+      entityId: report._id,
+      action: 'CREATE',
+      afterJson: report.toObject(),
+      req,
+      session,
+    });
+
+    if (!parentSession) await session.commitTransaction();
+
+    return {
+      report,
+      invoice,
+    };
+  } catch (error) {
+    if (!parentSession) await session.abortTransaction();
+    throw error;
+  } finally {
+    if (!parentSession) await session.endSession();
+  }
+};
+
+const requireDraft = (report) => {
+  if (report.status === REPORT_STATUS.FINAL) {
+    throw new ApiError(409, 'Reopen the finalized report before editing.', ERROR_CODES.REPORT_IMMUTABLE);
+  }
+};
+
+const applyObservations = (report, inputs, actor) => {
+  const rows = new Map(report.items.map((item) => [String(item._id), item]));
+  const seen = new Set();
+  for (const input of inputs) {
+    const row = rows.get(String(input.reportItemId));
+    if (!row || seen.has(String(input.reportItemId)) ||
+        (input.parameterDefId && input.parameterDefId !== row.parameterDefId) ||
+        (input.bookedServiceId && input.bookedServiceId !== row.bookedServiceId) ||
+        (input.testName && input.testName.trim() !== String(row.testNameSnapshot || '').trim())) {
+      throw new ApiError(422, 'Invalid, duplicate or unbooked report item.', ERROR_CODES.INVALID_INPUT);
+    }
+    seen.add(String(input.reportItemId));
+    if (input.unit !== undefined && input.unit !== (row.unitSnapshot || '')) throw ApiError.badRequest('Result unit does not match booking.');
+    if (input.optionIds !== undefined && input.value !== undefined) throw ApiError.badRequest('Submit one result per observation.');
+    if (applyInterpretation(row, input)) continue;
+    if (input.override) {
+      if (![ROLES.ADMINISTRATOR, ROLES.PATHOLOGIST].includes(actor?.role)) {
+        throw ApiError.forbidden('Only authorized clinicians may override a calculated result.');
+      }
+      if (!row.formulaSnapshot?.definition || input.value !== undefined || input.optionIds !== undefined) {
+        throw ApiError.badRequest('An override requires a configured calculated field.');
+      }
+      const { value, reason } = input.override;
+      if (row.formulaSnapshot.definition.outputType === 'numeric' &&
+          (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value)))) {
+        throw ApiError.badRequest('Enter a finite numeric override.');
+      }
+      row.calculationOverride = { value, reason, actorId: actor._id, at: new Date() };
+      row.calculationOverrideHistory = [...(row.calculationOverrideHistory || []), row.calculationOverride];
+    } else {
+      setObservedValue(row, input);
+    }
+    if (input.remark !== undefined) row.remark = input.remark.trim();
+  }
+  recalculate(report);
+};
+
+const saveReportRevision = async (report) => {
+  report.version = (report.version || 1) + 1;
+  try {
+    await report.save();
+  } catch (error) {
+    if (error instanceof mongoose.Error.VersionError || error instanceof mongoose.Error.DocumentNotFoundError) {
+      throw ApiError.conflict('Report changed. Refresh and try again.');
+    }
+    throw error;
+  }
+};
+
+const applyApprovedFormulas = async (laboratoryId, reportId, expectedVersion, actor, req, refreshStale = false) =>
+  mongoose.connection.transaction(async (session) => {
+    const report = await Report.findOne({ _id: reportId, laboratoryId }).session(session);
+    if (!report) throw ApiError.notFound('Report not found.');
+    requireDraft(report);
+    if (report.version !== expectedVersion) throw ApiError.conflict('Report changed. Refresh and try again.');
+    const before = refreshStale ? report.toObject() : null;
+    const rowsWithEvidence = new Set((report.calculationInputs || []).map((entry) => String(entry.outputItemId)));
+    const eligibleRows = refreshStale ? report.items.filter((row) => !rowsWithEvidence.has(String(row._id))) : report.items;
+    const groups = await TestGroup.find({
+      $or: [{ laboratoryId }, { laboratoryId: null }, { laboratoryId: { $exists: false } }],
+    }).session(session).lean();
+    const rangeHydrated = await hydrateDraftMissingRanges(laboratoryId, report, groups, session);
+    const applied = await snapshotConfigurations(laboratoryId, eligibleRows, session, { formulasOnly: true, refreshStale });
+    const specimenHydrated = hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
+    const staleManualMetadata = report.items.some((item) => !item.formulaSnapshot &&
+      (item.calculation != null || (!item.resultConfig && item.resultDisplay != null)));
+    if (applied || rangeHydrated || specimenHydrated || staleManualMetadata) {
+      recalculate(report);
+      await saveReportRevision(report);
+      await logAuditEvent({ laboratoryId, actorId: actor._id, actorRole: actor.role, entityType: 'Report',
+        entityId: report._id, action: refreshStale ? 'REFRESH_FORMULA_SNAPSHOTS' : 'APPLY_APPROVED_FORMULAS',
+        beforeJson: before, afterJson: { applied, rangeHydrated, specimenHydrated, version: report.version }, req, session });
+    }
+    return { applied: applied || (specimenHydrated ? 1 : 0) || (rangeHydrated ? 1 : 0), version: report.version, items: report.items };
+  });
+
+const getFormulaPreviews = async (laboratoryId, reportId) => {
+  const report = await Report.findOne({ _id: reportId, laboratoryId }).select('status items').lean();
+  if (!report) throw ApiError.notFound('Report not found.');
+  if (report.status !== REPORT_STATUS.DRAFT) return {};
+  const configurations = require('./parameterConfiguration.service');
+  return configurations.getFormulaPreviews(laboratoryId, report.items);
+};
+
+const previewResults = async (laboratoryId, reportId, inputs) => {
+  const report = await Report.findOne({ _id: reportId, laboratoryId });
+  if (!report) throw ApiError.notFound('Report not found.');
+  requireDraft(report);
+  hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(null, report, laboratoryId));
+  applyObservations(report, inputs);
+  return report.items;
+};
+
+const saveCalculationInputs = async (laboratoryId, reportId, data, actor, req) =>
+  mongoose.connection.transaction(async (session) => {
+    const report = await Report.findOne({ _id: reportId, laboratoryId }).session(session);
+    if (!report) throw ApiError.notFound('Report not found.');
+    requireDraft(report);
+    if (report.version !== data.expectedVersion) throw ApiError.conflict('Report changed. Refresh and try again.');
+    const before = report.toObject();
+    const row = report.items.id(data.reportItemId);
+    if (!row || isInterpretation(row)) throw ApiError.badRequest('Observation does not belong to this report.');
+    const verified = data.existingSpecimenRowId ? report.items.id(data.existingSpecimenRowId)?.specimenContext : null;
+    if (data.existingSpecimenRowId && (!verified?.recordedBy || !verified.recordedAt || !sameContext(verified, verified))) {
+      throw ApiError.badRequest('Select verified specimen details from a row in this report.');
+    }
+    const source = verified || data.specimenContext;
+    const specimenContext = { specimenId: source.specimenId, specimenType: source.specimenType,
+      method: source.method, collectedAt: new Date(source.collectedAt).toISOString() };
+    if (verified && row.specimenContext && !sameContext(specimenContext, row.specimenContext)) {
+      throw ApiError.badRequest('The target row already has different specimen details. Review it separately.');
+    }
+    for (const id of data.sameSpecimenItemIds || []) {
+      const additional = report.items.id(id);
+      if (!additional || isInterpretation(additional)) throw ApiError.badRequest('A selected observation does not belong to this report.');
+      if (additional.specimenContext && !sameContext(specimenContext, additional.specimenContext)) {
+        throw ApiError.badRequest('A selected observation already has different specimen details. Review it separately.');
+      }
+      additional.specimenContext = { ...specimenContext, recordedBy: actor._id, recordedAt: new Date() };
+    }
+    row.specimenContext = { ...specimenContext, recordedBy: actor._id, recordedAt: new Date() };
+    hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
+    if (new Set((data.inputs || []).map((input) => input.variable)).size !== (data.inputs || []).length) {
+      throw ApiError.badRequest('Supply each measurement once.');
+    }
+    if (data.sourceSelections.length && ![ROLES.ADMINISTRATOR, ROLES.PATHOLOGIST].includes(actor.role)) {
+      throw ApiError.forbidden('A reviewing clinician must resolve ambiguous observations.');
+    }
+    const sourceSelections = { ...row.calculationSourceSelections };
+    for (const selection of data.sourceSelections) {
+      const binding = row.formulaSnapshot?.bindings.find((item) => item.variable === selection.variable);
+      const dependency = row.formulaSnapshot?.definition?.dependencies.find((item) => item.variable === selection.variable);
+      const source = report.items.id(selection.reportItemId);
+      const compatible = source && (selectorMatches(binding, source) ||
+        require('../utils/formulaDependency').clinicalIdentityMatches(binding, source, dependency));
+      if (!source || isInterpretation(source) || String(source._id) === String(row._id) || !['master', 'cross-service'].includes(binding?.sourceType) ||
+          !compatible || !sameContext(specimenContext, source.specimenContext)) {
+        throw ApiError.badRequest('Selected observation is not a compatible source in this report.');
+      }
+      sourceSelections[selection.variable] = String(source._id);
+    }
+    if (data.sourceSelections.length) row.calculationSourceSelections = sourceSelections;
+    for (const input of data.inputs || []) {
+      const snapshot = row.formulaSnapshot;
+      const binding = snapshot?.bindings.find((item) => item.variable === input.variable);
+      const dependency = snapshot?.definition?.dependencies.find((item) => item.variable === input.variable);
+      if (!dependency || !binding?.sourceType || binding.sourceType === 'local' || !binding.sourceUnit && dependency.requiredUnit) {
+        throw ApiError.badRequest('Input must match an approved external measurement binding.');
+      }
+      if (hasBookedDependency(report.items.filter(item => !isInterpretation(item)), binding, row, row.specimenContext, dependency)) {
+        throw ApiError.badRequest('Enter ' + (binding.sourceName || input.variable) + ' on its booked Result Entry row.');
+      }
+      try { convert(input.value, binding.sourceUnit, dependency.requiredUnit, dependency); }
+      catch (error) { throw ApiError.badRequest(error.message); }
+      report.calculationInputs ??= [];
+      report.calculationInputs = report.calculationInputs.filter((item) =>
+        String(item.outputItemId) !== String(row._id) || item.variable !== input.variable);
+      report.calculationInputs.push({ outputItemId: row._id, variable: input.variable, value: String(input.value),
+        unit: binding.sourceUnit, specimenContext, recordedBy: actor._id, recordedAt: new Date() });
+    }
+    recalculate(report);
+    await saveReportRevision(report);
+    await logAuditEvent({ laboratoryId, actorId: actor._id, actorRole: actor.role, entityType: 'Report', entityId: report._id,
+      action: 'SAVE_CALCULATION_INPUTS', beforeJson: before, afterJson: report.toObject(), req, session });
+    return report;
+  });
+
+const updateResults = async (laboratoryId, reportId, itemsInput = [], actor = null, req = null) => {
+  const items = Array.isArray(itemsInput) ? itemsInput : (itemsInput?.items || []);
+  const report = await Report.findOne({ _id: reportId, laboratoryId });
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  requireDraft(report);
+  if (itemsInput.expectedVersion != null && itemsInput.expectedVersion !== report.version) {
+    throw ApiError.conflict('Report changed. Refresh and try again.');
+  }
+  const beforeJson = report.toObject();
+  hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
+  applyObservations(report, items, actor);
+  await saveReportRevision(report);
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Report',
+    entityId: report._id,
+    action: 'RESULTS_UPDATED',
+    beforeJson,
+    afterJson: report.toObject(),
+    req,
+  });
+
+  return report;
+};
+
+const updateReport = async (laboratoryId, id, data, actor = null, req = null) => {
+  const query = mongoose.isValidObjectId(id)
+    ? { _id: id, laboratoryId }
+    : { reportNumber: String(id).trim().toUpperCase(), laboratoryId };
+
+  const report = await Report.findOne(query);
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  const beforeJson = report.toObject();
+
+  if (data.status !== undefined && data.status !== report.status) {
+    throw ApiError.forbidden('Use the dedicated finalize or reopen action to change report status.');
+  }
+  const updatesClinicalContent = [
+    'sampleType',
+    'registeredOn',
+    'collectedOn',
+    'reportedOn',
+    'doctorId',
+  ].some((field) => data[field] !== undefined) || Boolean((data.items || data.tests)?.length);
+  // Finalized clinical results remain immutable, but Billing must be able to
+  // record a legitimate fee, discount, or payment against the final report.
+  if (updatesClinicalContent) requireDraft(report);
+  if (data.expectedVersion != null && report.version !== data.expectedVersion) {
+    throw ApiError.conflict('Report changed. Refresh and try again.');
+  }
+
+  // 2. Metadata fields
+  ['sampleType', 'registeredOn', 'collectedOn', 'reportedOn'].forEach((field) => {
+    if (data[field] !== undefined) {
+      report[field] = String(data[field]).trim();
+    }
+  });
+
+  // 3. Doctor reference update
+  if (data.doctorId !== undefined) {
+    if (data.doctorId && mongoose.isValidObjectId(data.doctorId)) {
+      const doctor = await Doctor.findOne({ _id: data.doctorId, laboratoryId, isActive: true });
+      if (doctor) {
+        report.doctorId = doctor._id;
+        report.doctorSnapshot = {
+          doctorCode: doctor.doctorCode || '',
+          name: doctor.name || 'Self',
+          specialty: doctor.specialty || '',
+          referralPercentage: doctor.referralPercentage || 0,
+        };
+      }
+    } else if (!data.doctorId || data.doctorId === 'Self') {
+      report.doctorId = null;
+      report.doctorSnapshot = { name: 'Self', referralPercentage: 0 };
+    }
+  }
+
+  // 4. Financial fields
+  if (data.fee !== undefined) {
+    report.fee = Math.max(0, Number(data.fee));
+  }
+
+  if (data.discount !== undefined) {
+    report.discount = Math.min(report.fee || 0, Math.max(0, Number(data.discount)));
+  }
+
+  if (data.paid !== undefined) {
+    report.paid = Math.max(0, Number(data.paid));
+  }
+
+  if (data.fee !== undefined || data.discount !== undefined || data.paid !== undefined) {
+    await syncInvoiceFromReport(laboratoryId, report);
+  }
+
+  if ((data.items || data.tests)?.length && ![ROLES.ADMINISTRATOR, ROLES.PATHOLOGIST, ROLES.TECHNICIAN].includes(actor?.role)) {
+    throw ApiError.forbidden('This role cannot edit clinical observations.');
+  }
+  if (data.sampleType !== undefined || data.collectedOn !== undefined) {
+    for (const item of report.items) {
+      if (String(item.specimenContext?.method || '').startsWith('sample-collection:')) {
+        item.specimenContext = undefined;
+      }
+    }
+  }
+  hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
+  applyObservations(report, data.items || data.tests || [], actor);
+  await saveReportRevision(report);
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Report',
+    entityId: report._id,
+    action: 'UPDATE',
+    beforeJson,
+    afterJson: report.toObject(),
+    req,
+  });
+
+  return report;
+};
+
+const finalizeReport = async (laboratoryId, reportId, data = {}, actor = null, req = null) => {
+  if (actor?.role !== ROLES.PATHOLOGIST && actor?.role !== ROLES.ADMINISTRATOR) {
+    throw ApiError.forbidden(
+      'Only an authorized Pathologist or Administrator can finalize a clinical report',
+      ERROR_CODES.FORBIDDEN
+    );
+  }
+
+  const report = await Report.findOne({ _id: reportId, laboratoryId });
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  if (report.status === REPORT_STATUS.FINAL) {
+    throw ApiError.conflict('Report is already finalised');
+  }
+
+  if (report.version !== data.expectedVersion) {
+    throw ApiError.conflict(
+      `Report version conflict. Expected version ${data.expectedVersion}, but current is ${report.version}`
+    );
+  }
+
+  const beforeJson = report.toObject();
+  hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
+  applyObservations(report, data.items || [], actor);
+  Object.assign(report, publication(report, data));
+
+  report.$where = { status: report.status };
+  report.status = REPORT_STATUS.FINAL;
+  report.finalisedAt = new Date();
+  report.finalisedBy = actor?._id || null;
+  report.reportedOn = data.reportedOn || new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(new Date());
+
+  await saveReportRevision(report);
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Report',
+    entityId: report._id,
+    action: 'FINALIZE',
+    beforeJson,
+    afterJson: report.toObject(),
+    req,
+  });
+
+  return report;
+};
+
+const reopenReport = async (laboratoryId, reportId, { reason, expectedVersion } = {}, actor = null, req = null) => {
+  const report = await Report.findOne({ _id: reportId, laboratoryId });
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  if (actor?.role !== ROLES.PATHOLOGIST && actor?.role !== ROLES.ADMINISTRATOR) {
+    throw ApiError.forbidden(
+      'Only an authorized Pathologist or Administrator can reopen a finalised report',
+      ERROR_CODES.FORBIDDEN
+    );
+  }
+
+  if (report.status !== REPORT_STATUS.FINAL) {
+    throw ApiError.badRequest('Only finalised reports can be reopened');
+  }
+
+  if ((report.isPartial || expectedVersion != null) && report.version !== expectedVersion) throw ApiError.conflict('This report has been updated by another user. Please reload the latest version.');
+  const reopenReason = String(reason || '').trim();
+  if (!reopenReason) throw ApiError.badRequest('Enter a reason for reopening.');
+
+  const beforeJson = report.toObject();
+
+  report.status = REPORT_STATUS.DRAFT;
+  report.$where = { status: REPORT_STATUS.FINAL };
+  const reopenedAt = new Date();
+  report.finalizedRevisions.push({
+    isPartial: report.isPartial, finalResultIds: beforeJson.finalResultIds,
+    reopenedAt, reopenedBy: actor._id, reopenReason, bookedServices: beforeJson.bookedServices,
+    version: report.version, reportedOn: report.reportedOn, finalisedAt: report.finalisedAt,
+    finalisedBy: report.finalisedBy, items: report.items.map((item) => item.toObject()), calculationInputs: beforeJson.calculationInputs,
+  });
+  report.isPartial = false;
+  report.finalResultIds = undefined;
+  report.finalisedAt = undefined;
+  report.finalisedBy = undefined;
+  report.reportedOn = '';
+  report.reopenedAt = reopenedAt;
+  report.reopenedBy = actor?._id || null;
+  report.reopenReason = reopenReason;
+  await saveReportRevision(report);
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Report',
+    entityId: report._id,
+    action: 'REOPEN',
+    reason: reopenReason,
+    beforeJson,
+    afterJson: report.toObject(),
+    req,
+  });
+
+  return report;
+};
+
+const requestDocument = async (laboratoryId, reportId, options = {}, actor = null, req = null) => {
+  const report = await Report.findOne({ _id: reportId, laboratoryId });
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+  if (report.status !== REPORT_STATUS.FINAL) {
+    const unresolved = report.items.filter((item) => !item.optional &&
+      (item.formulaSnapshot || item.resultConfig?.control === 'calculated') &&
+      (!item.value?.trim() || !['CALCULATED', 'OVERRIDDEN'].includes(item.calculation?.status)));
+    if (unresolved.length) {
+      throw ApiError.badRequest('Save valid calculation results before generating the report. Review ' +
+        unresolved.map((item) => item.testNameSnapshot).join(', ') + '.');
+    }
+  }
+
+  const docType = options.withLetterhead === false
+    ? DOCUMENT_TYPES.REPORT_WITHOUT_LETTERHEAD
+    : DOCUMENT_TYPES.REPORT_WITH_LETTERHEAD;
+
+  const fileName = `CrownPathology-Report-${report.reportNumber}${options.withLetterhead === false ? '-without-letterhead' : ''}.pdf`;
+
+  const document = await Document.create({
+    laboratoryId,
+    reportId: report._id,
+    type: docType,
+    fileName,
+    mimeType: 'application/pdf',
+    version: report.version || 1,
+    generatedBy: actor?._id || null,
+  });
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Document',
+    entityId: document._id,
+    action: 'GENERATE_DOCUMENT',
+    req,
+  });
+
+  return document;
+};
+
+const reorderReportItems = async (laboratoryId, reportId, orderedItemIds = [], actor = null, req = null) => {
+  const query = mongoose.isValidObjectId(reportId)
+    ? { _id: reportId, laboratoryId }
+    : { reportNumber: String(reportId).trim().toUpperCase(), laboratoryId };
+
+  const report = await Report.findOne(query);
+  if (!report) {
+    throw ApiError.notFound('Report not found', ERROR_CODES.NOT_FOUND);
+  }
+
+  if (report.status === REPORT_STATUS.FINAL) {
+    throw new ApiError(
+      409,
+      'Finalised reports are immutable and cannot be reordered. Reopen the report first with an authorized reason.',
+      ERROR_CODES.REPORT_IMMUTABLE
+    );
+  }
+
+  if (!Array.isArray(orderedItemIds) || orderedItemIds.length === 0) {
+    throw ApiError.badRequest('orderedItemIds must be a non-empty array of report item IDs');
+  }
+
+  // Validate duplicate IDs
+  const idSet = new Set(orderedItemIds.map(String));
+  if (idSet.size !== orderedItemIds.length) {
+    throw ApiError.badRequest('Duplicate report item IDs provided');
+  }
+
+  const currentItemMap = new Map();
+  (report.items || []).forEach((item) => {
+    currentItemMap.set(String(item._id), item);
+  });
+
+  // Validate that all supplied IDs belong to this report
+  for (const id of orderedItemIds) {
+    if (!currentItemMap.has(String(id))) {
+      throw ApiError.badRequest(`Report item ID ${id} does not belong to this report`);
+    }
+  }
+
+  // Validate that all items belonging to this report are accounted for
+  if (orderedItemIds.length !== report.items.length) {
+    throw ApiError.badRequest(`All ${report.items.length} report item IDs must be provided`);
+  }
+
+  const beforeJson = report.toObject();
+
+  // Reorder items and assign consecutive displayOrder
+  const reordered = [];
+  orderedItemIds.forEach((id, index) => {
+    const item = currentItemMap.get(String(id));
+    item.displayOrder = index;
+    reordered.push(item);
+  });
+
+  report.items = reordered;
+  report.hasCustomItemOrder = true;
+  report.customOrderSavedAt = new Date();
+
+  await saveReportRevision(report);
+
+  await logAuditEvent({
+    laboratoryId,
+    actorId: actor?._id,
+    actorRole: actor?.role,
+    entityType: 'Report',
+    entityId: report._id,
+    action: 'REPORT_ITEMS_REORDERED',
+    beforeJson,
+    afterJson: report.toObject(),
+    req,
+  });
+
+  return report;
+};
+
+module.exports = {
+  getReports,
+  getReportById,
+  createReport,
+  updateResults,
+  saveCalculationInputs,
+  previewResults,
+  getFormulaPreviews,
+  applyApprovedFormulas,
+  finalizeReport,
+  finaliseReport: finalizeReport,
+  reopenReport,
+  requestDocument,
+  updateReport,
+  reorderReportItems,
+};

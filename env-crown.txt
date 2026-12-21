@@ -1,0 +1,15 @@
+PORT=5000
+NODE_ENV=development
+MONGODB_URI=mongodb+srv://techaarnex_db_user:hDVFCqiUvHUUuVdV@crownpathology.zru20dw.mongodb.net/crownpathology?retryWrites=true&w=majority&appName=crownpathology
+JWT_SECRET=a4ce47359978021246a4bf1483a6df30813fcbd7876f8ba4f40dc740eb0d6eb611f585e0c2cfe4c5471da934337f3ba4
+JWT_EXPIRES_IN=1d
+# Leave empty on a fresh database: the seeder creates the Crown Pathology laboratory.
+LABORATORY_ID=
+CLIENT_URL=http://localhost:5173
+CROWN_FINALISATION_PASSWORD=CROWN@2027
+
+# EmailJS Configuration (for sending OTP emails)
+EMAILJS_SERVICE_ID=
+EMAILJS_TEMPLATE_ID=
+EMAILJS_PUBLIC_KEY=
+EMAILJS_PRIVATE_KEY=

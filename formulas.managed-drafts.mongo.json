@@ -1,0 +1,1844 @@
+[
+  {
+    "_id": {
+      "$oid": "6b0e6d6cd6cd645d674a7e13"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "mchc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Mean Corpuscular Hemoglobin Concentration",
+          "category": "Haematology",
+          "expression": "(hb * 100) / hct",
+          "dependencies": [
+            {
+              "variable": "hb",
+              "requiredUnit": "g/dL"
+            },
+            {
+              "variable": "hct",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "g/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 1,
+          "rules": [
+            {
+              "when": "hct <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hct > 0."
+            },
+            {
+              "when": "hct > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires hct <= 100."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:47:08.397Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:47:08.397Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:47:08.398Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:47:08.398Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6d80d6cd645d674a7e15"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "bun-creatinine",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "BUN/Creatinine Ratio",
+          "category": "KFT",
+          "expression": "bun / serumCreatinine",
+          "dependencies": [
+            {
+              "variable": "bun",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "serumCreatinine",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "serumCreatinine <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires serumCreatinine > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:47:28.780Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:47:28.780Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:47:28.781Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:47:28.781Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6d8bd6cd645d674a7e17"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "mcv",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Mean Corpuscular Volume",
+          "category": "Haematology",
+          "expression": "(hct * 10) / rbc",
+          "dependencies": [
+            {
+              "variable": "hct",
+              "requiredUnit": "%"
+            },
+            {
+              "variable": "rbc",
+              "requiredUnit": "million/uL"
+            }
+          ],
+          "outputUnit": "fL",
+          "outputType": "numeric",
+          "decimalPlaces": 1,
+          "rules": [
+            {
+              "when": "rbc <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires rbc > 0."
+            },
+            {
+              "when": "hct <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hct > 0."
+            },
+            {
+              "when": "hct > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires hct <= 100."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:47:39.527Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:47:39.527Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:47:39.528Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:47:39.528Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e37d6cd645d674a7e5d"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "abc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Absolute Basophil Count",
+          "category": "Haematology",
+          "expression": "tlc * basophilPercentage / 100",
+          "dependencies": [
+            {
+              "variable": "tlc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "basophilPercentage",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "cells/uL",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "basophilPercentage < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires basophilPercentage >= 0."
+            },
+            {
+              "when": "basophilPercentage > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires basophilPercentage <= 100."
+            },
+            {
+              "when": "tlc < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tlc >= 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:31.232Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:31.232Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:31.232Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:31.232Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e38d6cd645d674a7e5f"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "aec",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Absolute Eosinophil Count",
+          "category": "Haematology",
+          "expression": "tlc * eosinophilPercentage / 100",
+          "dependencies": [
+            {
+              "variable": "tlc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "eosinophilPercentage",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "cells/uL",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "eosinophilPercentage < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires eosinophilPercentage >= 0."
+            },
+            {
+              "when": "eosinophilPercentage > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires eosinophilPercentage <= 100."
+            },
+            {
+              "when": "tlc < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tlc >= 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:32.146Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:32.146Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:32.146Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:32.146Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e39d6cd645d674a7e61"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "ag-ratio",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Albumin/Globulin Ratio",
+          "category": "LFT",
+          "expression": "serumAlbumin / globulin",
+          "dependencies": [
+            {
+              "variable": "serumAlbumin",
+              "requiredUnit": "g/dL"
+            },
+            {
+              "variable": "globulin",
+              "requiredUnit": "g/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "globulin <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires globulin > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:33.696Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:33.696Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:33.697Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:33.697Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e3ad6cd645d674a7e63"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "alc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Absolute Lymphocyte Count",
+          "category": "Haematology",
+          "expression": "tlc * lymphocytePercentage / 100",
+          "dependencies": [
+            {
+              "variable": "tlc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "lymphocytePercentage",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "cells/uL",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "lymphocytePercentage < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires lymphocytePercentage >= 0."
+            },
+            {
+              "when": "lymphocytePercentage > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires lymphocytePercentage <= 100."
+            },
+            {
+              "when": "tlc < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tlc >= 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:34.994Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:34.994Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:34.994Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:34.994Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e3cd6cd645d674a7e65"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "amc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Absolute Monocyte Count",
+          "category": "Haematology",
+          "expression": "tlc * monocytePercentage / 100",
+          "dependencies": [
+            {
+              "variable": "tlc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "monocytePercentage",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "cells/uL",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "monocytePercentage < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires monocytePercentage >= 0."
+            },
+            {
+              "when": "monocytePercentage > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires monocytePercentage <= 100."
+            },
+            {
+              "when": "tlc < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tlc >= 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:36.430Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:36.430Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:36.430Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:36.430Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e3dd6cd645d674a7e67"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "anc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Absolute Neutrophil Count",
+          "category": "Haematology",
+          "expression": "tlc * neutrophilPercentage / 100",
+          "dependencies": [
+            {
+              "variable": "tlc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "neutrophilPercentage",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "cells/uL",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "neutrophilPercentage < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires neutrophilPercentage >= 0."
+            },
+            {
+              "when": "neutrophilPercentage > 100",
+              "status": "INVALID_INPUT",
+              "message": "Requires neutrophilPercentage <= 100."
+            },
+            {
+              "when": "tlc < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tlc >= 0."
+            }
+          ],
+          "method": "Include bands only when required by approved method.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:37.672Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:37.672Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:37.672Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:37.672Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e3ed6cd645d674a7e69"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "ast-alt",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "SGOT/SGPT Ratio",
+          "category": "LFT",
+          "expression": "ast / alt",
+          "dependencies": [
+            {
+              "variable": "ast",
+              "requiredUnit": "U/L"
+            },
+            {
+              "variable": "alt",
+              "requiredUnit": "U/L"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "alt <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires alt > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:38.977Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:38.977Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:38.977Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:38.977Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e40d6cd645d674a7e6b"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "indirect-bilirubin",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Indirect Bilirubin",
+          "category": "LFT",
+          "expression": "totalBilirubin - directBilirubin",
+          "dependencies": [
+            {
+              "variable": "totalBilirubin",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "directBilirubin",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "totalBilirubin < directBilirubin",
+              "status": "INVALID_INPUT",
+              "message": "Requires totalBilirubin >= directBilirubin."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:40.977Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:40.977Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:40.977Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:40.977Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e41d6cd645d674a7e6d"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "globulin",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Serum Globulin",
+          "category": "LFT",
+          "expression": "totalProtein - serumAlbumin",
+          "dependencies": [
+            {
+              "variable": "totalProtein",
+              "requiredUnit": "g/dL"
+            },
+            {
+              "variable": "serumAlbumin",
+              "requiredUnit": "g/dL"
+            }
+          ],
+          "outputUnit": "g/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "totalProtein < serumAlbumin",
+              "status": "INVALID_INPUT",
+              "message": "Requires totalProtein >= serumAlbumin."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:41.805Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:41.805Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:41.805Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:41.805Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e42d6cd645d674a7e6f"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "egfr-category",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "eGFR Category",
+          "category": "KFT",
+          "expression": "if(egfr >= 90, \"G1\", if(egfr >= 60, \"G2\", if(egfr >= 45, \"G3a\", if(egfr >= 30, \"G3b\", if(egfr >= 15, \"G4\", \"G5\")))))",
+          "dependencies": [
+            {
+              "variable": "egfr",
+              "requiredUnit": "mL/min/1.73 m2"
+            }
+          ],
+          "outputUnit": null,
+          "outputType": "category",
+          "decimalPlaces": null,
+          "rules": [
+            {
+              "when": "egfr < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires egfr >= 0."
+            }
+          ],
+          "method": "Use unrounded eGFR; category alone does not diagnose CKD.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:42.708Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:42.708Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:42.708Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:42.708Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e43d6cd645d674a7e71"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "egfr",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "eGFR CKD-EPI 2021",
+          "category": "KFT",
+          "expression": "142 * pow(min(serumCreatinine / k, 1), alpha) * pow(max(serumCreatinine / k, 1), -1.200) * pow(0.9938, age) * sexFactor",
+          "dependencies": [
+            {
+              "variable": "serumCreatinine",
+              "requiredUnit": "mg/dL",
+              "conversion": "creatinine"
+            },
+            {
+              "variable": "age",
+              "requiredUnit": "years"
+            },
+            {
+              "variable": "k",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "alpha",
+              "requiredUnit": "ratio"
+            },
+            {
+              "variable": "sexFactor",
+              "requiredUnit": "ratio"
+            }
+          ],
+          "outputUnit": "mL/min/1.73 m2",
+          "outputType": "numeric",
+          "decimalPlaces": 0,
+          "rules": [
+            {
+              "when": "age < 18",
+              "status": "INVALID_INPUT",
+              "message": "Requires age >= 18."
+            },
+            {
+              "when": "serumCreatinine <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires serumCreatinine > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification",
+          "requiredContext": "collection-demographics"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:43.308Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:43.308Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:43.308Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:43.308Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e44d6cd645d674a7e73"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "eag",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Estimated Average Glucose",
+          "category": "Diabetes Profile",
+          "expression": "28.7 * hba1c - 46.7",
+          "dependencies": [
+            {
+              "variable": "hba1c",
+              "requiredUnit": "%"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 1,
+          "rules": [
+            {
+              "when": "hba1c <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hba1c > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:44.150Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:44.150Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:44.150Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:44.150Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e47d6cd645d674a7e75"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "bun",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Blood Urea Nitrogen",
+          "category": "KFT",
+          "expression": "serumUrea * 0.467",
+          "dependencies": [
+            {
+              "variable": "serumUrea",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:47.895Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:47.895Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:47.895Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:47.895Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e4ad6cd645d674a7e77"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "inr",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "International Normalized Ratio",
+          "category": "Haematology",
+          "expression": "pow(patientPT / meanNormalPT, isi)",
+          "dependencies": [
+            {
+              "variable": "patientPT",
+              "requiredUnit": "s"
+            },
+            {
+              "variable": "meanNormalPT",
+              "requiredUnit": "s",
+              "source": "constant"
+            },
+            {
+              "variable": "isi",
+              "requiredUnit": "ratio",
+              "source": "constant"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "patientPT <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires patientPT > 0."
+            },
+            {
+              "when": "meanNormalPT <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires meanNormalPT > 0."
+            },
+            {
+              "when": "isi <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires isi > 0."
+            }
+          ],
+          "method": "MNPT and ISI must be approved reagent/instrument constants.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:50.018Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:50.018Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:50.018Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:50.018Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e4bd6cd645d674a7e79"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "ldl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Calculated LDL Cholesterol",
+          "category": "Lipid Profile",
+          "expression": "totalCholesterol - hdl - triglycerides / 5",
+          "dependencies": [
+            {
+              "variable": "totalCholesterol",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "hdl",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "triglycerides",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "triglycerides >= 400",
+              "status": "METHOD_NOT_APPLICABLE",
+              "message": "Requires triglycerides < 400."
+            },
+            {
+              "when": "totalCholesterol < hdl",
+              "status": "INVALID_INPUT",
+              "message": "Requires totalCholesterol >= hdl."
+            },
+            {
+              "when": "(totalCholesterol - hdl - triglycerides / 5) < 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires output >= 0."
+            }
+          ],
+          "method": "Friedewald estimate; apply additional approved method restrictions; never overwrite measured LDL.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:51.223Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:51.223Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:51.223Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:51.223Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e4ed6cd645d674a7e7b"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "ldl-hdl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "LDL/HDL Ratio",
+          "category": "Lipid Profile",
+          "expression": "ldl / hdl",
+          "dependencies": [
+            {
+              "variable": "ldl",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "hdl",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "hdl <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hdl > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:54.284Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:54.284Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:54.284Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:54.284Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e4fd6cd645d674a7e7d"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "mch",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Mean Corpuscular Hemoglobin",
+          "category": "Haematology",
+          "expression": "(hb * 10) / rbc",
+          "dependencies": [
+            {
+              "variable": "hb",
+              "requiredUnit": "g/dL"
+            },
+            {
+              "variable": "rbc",
+              "requiredUnit": "million/uL"
+            }
+          ],
+          "outputUnit": "pg",
+          "outputType": "numeric",
+          "decimalPlaces": 1,
+          "rules": [
+            {
+              "when": "rbc <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires rbc > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:55.385Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:55.385Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:55.385Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:55.385Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e52d6cd645d674a7e7f"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "nlr",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Neutrophil Lymphocyte Ratio",
+          "category": "Haematology",
+          "expression": "anc / alc",
+          "dependencies": [
+            {
+              "variable": "anc",
+              "requiredUnit": "cells/uL"
+            },
+            {
+              "variable": "alc",
+              "requiredUnit": "cells/uL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "alc <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires alc > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:50:58.594Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:50:58.594Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:50:58.594Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:50:58.594Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e54d6cd645d674a7e81"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "non-hdl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Non-HDL Cholesterol",
+          "category": "Lipid Profile",
+          "expression": "totalCholesterol - hdl",
+          "dependencies": [
+            {
+              "variable": "totalCholesterol",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "hdl",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "totalCholesterol < hdl",
+              "status": "INVALID_INPUT",
+              "message": "Requires totalCholesterol >= hdl."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:00.755Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:00.755Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:00.755Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:00.755Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e56d6cd645d674a7e83"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "tc-hdl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Total Cholesterol/HDL Ratio",
+          "category": "Lipid Profile",
+          "expression": "totalCholesterol / hdl",
+          "dependencies": [
+            {
+              "variable": "totalCholesterol",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "hdl",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "hdl <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hdl > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:02.985Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:02.985Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:02.985Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:02.985Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e59d6cd645d674a7e85"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "tg-hdl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Triglycerides/HDL Ratio",
+          "category": "Lipid Profile",
+          "expression": "triglycerides / hdl",
+          "dependencies": [
+            {
+              "variable": "triglycerides",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "hdl",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "hdl <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires hdl > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:05.143Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:05.143Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:05.143Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:05.143Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e5bd6cd645d674a7e87"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "vldl",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Calculated VLDL Cholesterol",
+          "category": "Lipid Profile",
+          "expression": "triglycerides / 5",
+          "dependencies": [
+            {
+              "variable": "triglycerides",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "mg/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "triglycerides >= 400",
+              "status": "METHOD_NOT_APPLICABLE",
+              "message": "Requires triglycerides < 400."
+            }
+          ],
+          "method": "Friedewald estimate; apply additional approved method restrictions; never overwrite measured LDL.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:07.972Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:07.972Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:07.972Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:07.972Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e5dd6cd645d674a7e89"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "urine-albumin-24h",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "24-hour Urinary Albumin",
+          "category": "Urine Investigations",
+          "expression": "urineAlbumin * totalUrineVolume / 1000",
+          "dependencies": [
+            {
+              "variable": "urineAlbumin",
+              "requiredUnit": "mg/L",
+              "conversion": "urine-mass"
+            },
+            {
+              "variable": "totalUrineVolume",
+              "requiredUnit": "mL"
+            }
+          ],
+          "outputUnit": "mg/24h",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "totalUrineVolume <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires totalUrineVolume > 0."
+            }
+          ],
+          "method": "Require corresponding complete 24-hour collection.",
+          "reference": "requires laboratory verification",
+          "requiredContext": "urine-specimen"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:09.065Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:09.065Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:09.065Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:09.065Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e5ed6cd645d674a7e8b"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "urea-creatinine",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Urea/Creatinine Ratio",
+          "category": "KFT",
+          "expression": "serumUrea / serumCreatinine",
+          "dependencies": [
+            {
+              "variable": "serumUrea",
+              "requiredUnit": "mg/dL"
+            },
+            {
+              "variable": "serumCreatinine",
+              "requiredUnit": "mg/dL"
+            }
+          ],
+          "outputUnit": "ratio",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "serumCreatinine <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires serumCreatinine > 0."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:10.098Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:10.098Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:10.098Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:10.098Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e5fd6cd645d674a7e8d"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "uibc",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Unsaturated Iron Binding Capacity",
+          "category": "Iron Profile",
+          "expression": "tibc - serumIron",
+          "dependencies": [
+            {
+              "variable": "tibc",
+              "requiredUnit": "ug/dL"
+            },
+            {
+              "variable": "serumIron",
+              "requiredUnit": "ug/dL"
+            }
+          ],
+          "outputUnit": "ug/dL",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "tibc < serumIron",
+              "status": "INVALID_INPUT",
+              "message": "Requires tibc >= serumIron."
+            }
+          ],
+          "method": "Do not simultaneously enable calculated TIBC = iron + UIBC.",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:11.200Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:11.200Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:11.200Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:11.200Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e60d6cd645d674a7e8f"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "uacr",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Urinary Albumin Creatinine Ratio",
+          "category": "Urine Investigations",
+          "expression": "urineAlbumin / urineCreatinine * 100",
+          "dependencies": [
+            {
+              "variable": "urineAlbumin",
+              "requiredUnit": "mg/L",
+              "conversion": "urine-mass"
+            },
+            {
+              "variable": "urineCreatinine",
+              "requiredUnit": "mg/dL",
+              "conversion": "urine-mass"
+            }
+          ],
+          "outputUnit": "mg/g",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "urineCreatinine <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires urineCreatinine > 0."
+            }
+          ],
+          "method": "Use same urine specimen, never serum creatinine.",
+          "reference": "requires laboratory verification",
+          "requiredContext": "urine-specimen"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:12.028Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:12.028Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:12.028Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:12.028Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6b0e6e60d6cd645d674a7e91"
+    },
+    "laboratoryId": {
+      "$oid": "6afea89e3c0b9ae4477e9de8"
+    },
+    "key": "transferrin-saturation",
+    "versions": [
+      {
+        "number": 1,
+        "definition": {
+          "name": "Transferrin Saturation",
+          "category": "Iron Profile",
+          "expression": "serumIron / tibc * 100",
+          "dependencies": [
+            {
+              "variable": "serumIron",
+              "requiredUnit": "ug/dL"
+            },
+            {
+              "variable": "tibc",
+              "requiredUnit": "ug/dL"
+            }
+          ],
+          "outputUnit": "%",
+          "outputType": "numeric",
+          "decimalPlaces": 2,
+          "rules": [
+            {
+              "when": "tibc <= 0",
+              "status": "INVALID_INPUT",
+              "message": "Requires tibc > 0."
+            },
+            {
+              "when": "tibc < serumIron",
+              "status": "INVALID_INPUT",
+              "message": "Requires tibc >= serumIron."
+            }
+          ],
+          "method": "",
+          "reference": "requires laboratory verification"
+        },
+        "createdBy": {
+          "$oid": "6afea8aca66c8e089c37e22f"
+        },
+        "createdAt": {
+          "$date": "2026-12-01T06:51:12.856Z"
+        },
+        "updatedAt": {
+          "$date": "2026-12-01T06:51:12.856Z"
+        }
+      }
+    ],
+    "activeVersion": null,
+    "createdAt": {
+      "$date": "2026-12-01T06:51:12.856Z"
+    },
+    "updatedAt": {
+      "$date": "2026-12-01T06:51:12.856Z"
+    },
+    "__v": 0
+  }
+]
