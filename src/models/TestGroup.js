@@ -54,6 +54,7 @@ const testGroupSchema = new mongoose.Schema(
       type: String,
       default: 'catalog_category',
     },
+    interpretations: { type: Array, default: undefined },
     testIds: [
       {
         type: mongoose.Schema.Types.ObjectId,

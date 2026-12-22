@@ -16,6 +16,7 @@ const getPatientById = catchAsync(async (req, res) => {
 
 const createPatient = catchAsync(async (req, res) => {
   const result = await patientService.createPatient(req.laboratoryId, req.body, req.user, req);
+  if (result.report) result.report = require('./report.controller').withLegacyOptions(result.report, req.user);
   return sendSuccess(res, 201, 'Patient created successfully', result);
 });
 

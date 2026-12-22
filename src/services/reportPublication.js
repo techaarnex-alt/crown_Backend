@@ -22,7 +22,7 @@ function publication(report, { allowPartial = false, confirmPartial = false }) {
   }
   for (const row of report.items) {
     if (isInterpretation(row)) {
-      if (row.showTextRemark && row.needsReview && text(row.value)) {
+      if (row.showTextRemark && row.needsReview && (text(row.value) || text(row.remark))) {
         throw ApiError.badRequest('Review or hide the template for ' + row.testNameSnapshot + ' before finalizing.');
       }
       if (publishable(row)) ids.push(row._id);

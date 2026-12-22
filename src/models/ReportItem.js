@@ -47,6 +47,7 @@ const reportItemSchema = new mongoose.Schema(
     },
     parameterType: { type: String, enum: ['interpretation'] },
     interpretationOrder: Number,
+    contentFormat: { type: String, enum: ['plain', 'html'] },
     showTextRemark: Boolean,
     needsReview: Boolean,
     value: {

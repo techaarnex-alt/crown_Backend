@@ -3,6 +3,17 @@ const router = express.Router();
 const testCatalogueController = require('../controllers/testCatalogue.controller');
 const { authenticate, authorize } = require('../middlewares/auth');
 const { ROLES } = require('../constants/roles');
+const catchAsync = require('../utils/catchAsync');
+const { sendSuccess } = require('../utils/response');
+const master = catchAsync(async (req,res) => {
+  const result = await require('../services/testCatalogue.service').interpretationMasters(
+    req.laboratoryId, req.params.id, req.method === 'PUT' ? req.body : null, req.user, req);
+  return sendSuccess(res,200,'Interpretation defaults',result);
+});
+const manage = [authenticate,authorize(ROLES.ADMINISTRATOR,ROLES.PATHOLOGIST)];
+router.get('/interpretations',...manage,master);
+router.get('/interpretations/:id',...manage,master);
+router.put('/interpretations/:id',...manage,master);
 
 // Categories overview & dynamic counts
 router.get('/categories', authenticate, testCatalogueController.getCategories);

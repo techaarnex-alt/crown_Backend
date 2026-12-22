@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 
 const laboratorySchema = new mongoose.Schema(
   {
+    // Only for shared definitions whose original booking ID must remain unchanged.
+    interpretationOverrides: { type: Map, of: Array, select: false, default: undefined },
     name: {
       type: String,
       required: [true, 'Laboratory name is required'],

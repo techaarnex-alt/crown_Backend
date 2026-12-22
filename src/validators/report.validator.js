@@ -24,6 +24,7 @@ const resultItemSchema = Joi.object({
   parameterDefId: Joi.string().trim().allow(null, ''),
   testName: Joi.string().trim(),
   showTextRemark: Joi.boolean().strict(),
+  contentFormat: Joi.string().valid('plain', 'html'),
   reviewed: Joi.boolean().strict(),
   value: Joi.alternatives().allow(null).try(
     Joi.boolean().strict(),
@@ -39,6 +40,10 @@ const resultItemSchema = Joi.object({
 });
 
 const updateResultsSchema = Joi.object({
+  addInterpretation: Joi.object({
+    bookedServiceId: Joi.string().trim().required(),
+    name: Joi.string().trim().min(1).max(200).required(),
+  }),
   expectedVersion: Joi.number().integer().positive(),
   items: Joi.array().items(resultItemSchema).required().messages({
     'any.required': 'Results items array is required',
@@ -65,6 +70,7 @@ const documentRequestSchema = Joi.object({
 });
 
 const queryReportSchema = Joi.object({
+  view: Joi.string().valid('queue'),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(20),
   status: Joi.string().valid(...Object.values(REPORT_STATUS)),

@@ -129,6 +129,7 @@ const testSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    interpretations: { type: Array, default: undefined },
   },
   {
     timestamps: true,

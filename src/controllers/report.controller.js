@@ -6,12 +6,15 @@ const { qualitativeOptions } = require('../utils/referenceRange');
 const { isInterpretation, publishable } = require('../services/interpretations');
 const { ROLES } = require('../constants/roles');
 
-const withLegacyOptions = (report, user) => {
+const withLegacyOptions = (report, user, queue = false) => {
   const value = typeof report.toObject === 'function' ? report.toObject({ virtuals: true }) : report;
   const clinical = [ROLES.ADMINISTRATOR, ROLES.TECHNICIAN, ROLES.PATHOLOGIST].includes(user?.role);
   const included = new Set((value.finalResultIds || []).map(String));
   const items = (value.items || []).filter(item => clinical || !isInterpretation(item) ||
     (value.status === 'Final' && included.has(String(item._id)) && publishable(item)));
+  if (queue) return { ...value, items: items.map(item => isInterpretation(item) ? item : {
+    testNameSnapshot: item.testNameSnapshot, bookedServiceId: item.bookedServiceId
+  }) };
   return { ...value, ...(!clinical && { finalizedRevisions: undefined }), items: items.map((item) =>
     item.resultConfig || isInterpretation(item) ? item : {
       ...item,
@@ -21,7 +24,7 @@ const withLegacyOptions = (report, user) => {
 
 const getReports = catchAsync(async (req, res) => {
   const result = await reportService.getReports(req.laboratoryId, req.query);
-  return sendSuccess(res, 200, 'Reports retrieved successfully', result.reports.map(report => withLegacyOptions(report, req.user)), {
+  return sendSuccess(res, 200, 'Reports retrieved successfully', result.reports.map(report => withLegacyOptions(report, req.user, req.query.view === 'queue')), {
     pagination: result.pagination,
   });
 });
@@ -124,6 +127,7 @@ const saveCalculationInputs = catchAsync(async (req, res) => {
 });
 
 module.exports = {
+  withLegacyOptions,
   saveCalculationInputs,
   getFormulaPreviews,
   applyApprovedFormulas,

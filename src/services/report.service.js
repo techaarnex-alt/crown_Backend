@@ -267,6 +267,21 @@ const getReports = async (laboratoryId, query = {}) => {
     ];
   }
 
+  // The queue needs labels only. Loading a report by ID still hydrates
+  // legacy panels, ranges, formula data and the full patient snapshot.
+  if (query.view === 'queue') {
+    if (filter.status !== REPORT_STATUS.DRAFT) throw ApiError.badRequest('The result queue requires Draft status.');
+    const [reports, total] = await Promise.all([
+      Report.find(filter).select(
+        'reportNumber patientId patientSnapshot.patientNumber patientSnapshot.name patientSnapshot.title ' +
+        'patientSnapshot.mobile createdAt status version testGroupNames isPartial ' +
+        'items.testNameSnapshot items.parameterType items.bookedServiceId items.parentPanelName'
+      ).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      Report.countDocuments(filter),
+    ]);
+    return { reports, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+  }
+
   const [reportDocuments, total] = await Promise.all([
     Report.find(filter)
       .populate('finalisedBy', 'name role')
@@ -422,6 +437,8 @@ const createReport = async (laboratoryId, data, actor = null, req = null, parent
 
     // 3. Resolve exact bookable test definitions
     const resolvedBookableServices = [];
+    const { interpretationOverrides, overrideKey } = require('./testCatalogue.service');
+    const overrides = await interpretationOverrides(laboratoryId,session);
     const seenServiceKeys = new Set();
 
     // Helper: locate test definition in allGroups or Test collection
@@ -471,6 +488,8 @@ const createReport = async (laboratoryId, data, actor = null, req = null, parent
                 _id: String(g._id),
                 name: g.name,
                 testType: 'panel',
+                interpretationOnly: Boolean(g.interpretationOnly),
+                interpretations: g.interpretations ?? g.panels?.[0]?.interpretations,
                 rate: g.rate || 0,
                 orderable: g.orderable !== false,
                 status: 'matched',
@@ -507,6 +526,8 @@ const createReport = async (laboratoryId, data, actor = null, req = null, parent
             id: String(standalone._id),
             _id: String(standalone._id),
             name: standalone.name,
+            interpretationOnly: Boolean(standalone.interpretationOnly),
+            interpretations: standalone.interpretations,
             testType: 'single_parameter',
             rate: standalone.rate || 0,
             unit: standalone.unit || '',
@@ -514,7 +535,7 @@ const createReport = async (laboratoryId, data, actor = null, req = null, parent
             alertable: standalone.alertable !== false,
             orderable: standalone.orderable !== false,
             status: 'matched',
-            parameters: [
+            parameters: standalone.interpretationOnly ? [] : [
               {
                 id: String(standalone._id),
                 _id: String(standalone._id),
@@ -644,7 +665,9 @@ const createReport = async (laboratoryId, data, actor = null, req = null, parent
         ? 'panel'
         : t.testType || (Array.isArray(t.parameters) && t.parameters.length > 1 ? 'multi_parameter' : 'single_parameter');
 
-      const notes = t.interpretations || [];
+      const source = overrides[overrideKey(t.id || t._id)] ?? t.interpretations;
+      const notes = source?.length
+        ? require('./interpretations').templates({ interpretations: source }).interpretations : [];
       const params = t.interpretationOnly && notes.length && !t.parameters?.length ? [] : Array.isArray(t.parameters) && t.parameters.length > 0
         ? parameterLeaves(t.parameters)
         : [
@@ -1026,6 +1049,23 @@ const updateResults = async (laboratoryId, reportId, itemsInput = [], actor = nu
     throw ApiError.conflict('Report changed. Refresh and try again.');
   }
   const beforeJson = report.toObject();
+  if (itemsInput.addInterpretation) {
+    const { bookedServiceId, name } = itemsInput.addInterpretation;
+    if (!itemsInput.expectedVersion) throw ApiError.badRequest('Report version required.');
+    const service = report.bookedServices.find(s => String(s.serviceId) === bookedServiceId);
+    if (!service) throw ApiError.badRequest('Unknown booked investigation.');
+    const notes = report.items.filter(item => isInterpretation(item) && item.bookedServiceId === bookedServiceId);
+    if (notes.some(item => item.testNameSnapshot.toLowerCase() === name.toLowerCase()))
+      throw ApiError.conflict('This investigation already has an interpretation with that heading.');
+    const id = String(new mongoose.Types.ObjectId());
+    report.items.push(snapshot({id, name, order: notes.length + 1, defaultResult:'', contentFormat:'html'}, {
+      laboratoryId, reportId: report._id, bookedServiceId, bookableTestId: service.bookableTestId,
+      categoryId: service.categoryId, categorySnapshot: service.categoryName,
+      parentPanelName: service.name, testType: service.testType
+    }, report.items.length));
+    service.parameterDefIds.push(id);
+    service.parameterCount += 1;
+  }
   hydrateCompatibleSpecimenContexts(report, actorObjectIdFor(actor, report, laboratoryId));
   applyObservations(report, items, actor);
   await saveReportRevision(report);

@@ -842,7 +842,59 @@ const removeParameter = async (laboratoryId, testId, paramId) => {
   return getTestById(laboratoryId, testId);
 };
 
+const Laboratory = require('../models/Laboratory');
+const overrideKey = id => Buffer.from(String(id)).toString('hex');
+async function interpretationOverrides(laboratoryId, session = null) {
+  const lab = await Laboratory.findById(laboratoryId).select('interpretationOverrides').session(session).lean();
+  return lab?.interpretationOverrides || {};
+}
+
+// Follow booking precedence. Only embedded catalogue tests use the normal
+// category copy-on-write workflow. Shared standalone IDs remain immutable.
+async function interpretationMasters(laboratoryId, target, data, user, req) {
+  if (!laboratoryId) throw ApiError.forbidden('Laboratory required.');
+  const groups = await TestGroup.find(buildLabFilter(laboratoryId)).sort({laboratoryId:-1}).lean();
+  const candidates = new Map();
+  function add(item, owner, path, model, category) {
+    const id = String(item.id || item._id || '');
+    if (id && !candidates.has(id)) candidates.set(id, {item, owner, path, model, category});
+  }
+  for (const group of groups) {
+    for (const field of ['tests','panels']) (group[field] || []).forEach((item,i) => {
+      if (item?.name) add(item,group,field+'.'+i+'.',TestGroup,group.name);
+    });
+  }
+  for (const group of groups) if (group.recordType === 'panel')
+    add({...group,id:String(group._id),interpretations:group.interpretations ?? group.panels?.[0]?.interpretations},group,'',TestGroup,group.category);
+  for (const test of await Test.find(buildLabFilter(laboratoryId,{isActive:{$ne:false}})).lean())
+    add({...test,id:String(test._id)},test,'',Test,test.category);
+  if (!target) return Array.from(candidates, ([id,{item,category}]) => ({id,name:item.name,category,shortName:item.shortName}));
+  const found = candidates.get(target);
+  if (!found) throw ApiError.notFound('Investigation not found.');
+  const {item,owner,path,model} = found;
+  const shared = !owner.laboratoryId && !path.startsWith('tests.');
+  const override = shared ? (await interpretationOverrides(laboratoryId))[overrideKey(target)] : undefined;
+  const previous = override ?? item.interpretations ?? [];
+  const revision = require('node:crypto').createHash('sha256').update(JSON.stringify(previous)).digest('hex');
+  if (!data) return {id:target,name:item.name,interpretations:previous,revision,interpretationOnly:!!item.interpretationOnly};
+  if (revision !== data.revision) throw ApiError.conflict('Defaults changed. Reload the investigation.');
+  if (!Array.isArray(data.interpretations)) throw ApiError.badRequest('Interpretations required.');
+  const {interpretations} = templates({interpretations:data.interpretations},item);
+  if (!owner.laboratoryId && !shared) return updateTest(laboratoryId,target,{interpretations},user,req);
+  const result = shared
+    ? await Laboratory.updateOne({_id:laboratoryId,['interpretationOverrides.'+overrideKey(target)]:
+        override ?? {$exists:false}},
+        {$set:{['interpretationOverrides.'+overrideKey(target)]:interpretations}})
+    : await model.updateOne({_id:owner._id,laboratoryId,updatedAt:owner.updatedAt},
+        {$set:{[path+'interpretations']:interpretations},$inc:{__v:1}});
+  if (!result.matchedCount) throw ApiError.conflict('Defaults changed. Reload the investigation.');
+  await logAuditEvent({laboratoryId,actorId:user._id,actorRole:user.role,entityType:'CATALOGUE_TEST',
+    entityId:target,action:'UPDATE',beforeJson:previous,afterJson:interpretations,reason:'Update interpretation defaults',req});
+  return {id:target,interpretations};
+}
+
 module.exports = {
+  interpretationMasters, interpretationOverrides, overrideKey,
   REQUIRED_CATEGORIES,
   getCategories,
   getCategoryTests,
