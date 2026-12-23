@@ -131,4 +131,8 @@ router.patch(
  */
 router.get('/:id/earnings', authenticate, doctorController.getDoctorEarnings);
 
+router.get('/balances', authenticate, doctorController.balances);
+router.get('/settlements', authenticate, doctorController.history);
+router.post('/:id/settle', authenticate, authorize(ROLES.ADMINISTRATOR, ROLES.BILLING), doctorController.settle);
+
 module.exports = router;

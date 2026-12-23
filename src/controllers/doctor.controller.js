@@ -35,6 +35,12 @@ const getDoctorEarnings = catchAsync(async (req, res) => {
 });
 
 module.exports = {
+  history: catchAsync(async (req, res) => sendSuccess(res, 200, 'Doctor settlement history',
+    await doctorService.getSettlementHistory(req.laboratoryId))),
+  balances: catchAsync(async (req, res) => sendSuccess(res, 200, 'Doctor balances',
+    await doctorService.getDoctorBalances(req.laboratoryId))),
+  settle: catchAsync(async (req, res) => sendSuccess(res, 201, 'Settlement recorded',
+    await doctorService.settleDoctor(req.laboratoryId, req.params.id, req.user._id, req.body))),
   getDoctors,
   createDoctor,
   updateDoctor,
